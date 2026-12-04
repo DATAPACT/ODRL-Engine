@@ -2095,27 +2095,6 @@ def evaluate_ODRL_from_files_streaming(
 #                                 "example_policies/isPartOf1.csv")
 #print(result)
 
-access_request_result = evaluate_ODRL_access_request_from_string(
-    """
-    {
-  "http://www.w3.org/ns/odrl/2/Asset": "http://example.com/asset:9898.movie"
-}
-    """,
-    """
-    @prefix odrl: <http://www.w3.org/ns/odrl/2/> .
-
-<http://example.com/policy:1010>
-  a odrl:Set ;
-  odrl:prohibition [
-    odrl:action odrl:compress ;
-  ] ;
-  odrl:permission [
-    odrl:action odrl:transfer ;
-    odrl:target odrl:asset1 ;
-  ] ;
-  odrl:permission [
-    odrl:action odrl:use ;
-  ] .
-    """
-)
+#access_request_result = evaluate_ODRL_access_request_from_string(
+#)
 #print(access_request_result)
