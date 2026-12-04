@@ -65,7 +65,7 @@ to do a certain action "now".
 }
 ```
 
-* Testing multiple values in an access request:
+@ Testing multiple values in an access request:
 
 You can test multiple possible values for a feature by assigning a **list of values** to that feature directly in the `access_request` dictionary. The evaluator will run a separate evaluation for each value in the list. For example, to test whether different actions are permitted for a particular asset, you could provide:
 
@@ -80,11 +80,11 @@ The evaluator will test the request three times, once with each action. **Only o
 
 Alternatively, you can test multiple values by using the `candidate_feature` and `candidate_objects` function arguments. These allow you to specify the feature to test and the list of candidate values explicitly, rather than placing the list in the request object.
 
-* Default action testing
+@ Default action testing
 
 If the access request does not specify a value for the action feature, the evaluator automatically tests **all actions defined in the policy**. This allows you to find out which of the policy's actions would be accepted for the other features specified in your request. You do not need to provide an action list yourself in this case.
 
-* Understanding the results when testing multiple values
+@ Understanding the results when testing multiple values
 
 Whenever multiple values are tested, the evaluator returns a **list of result dictionaries**, rather than a single result dictionary. Each element of the list corresponds to one candidate value and contains four fields:
 
