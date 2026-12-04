@@ -1048,7 +1048,10 @@ def evaluate_ODRL_access_request_on_dataframe(
     semantics_by_default=-1,
     reasoning=True,
     ontology_files=None,
-    ontology_graphs=None
+    ontology_graphs=None,
+    candidate_feature=None,
+    candidate_objects=None,
+    parent_messages=None,
     ):
     """
     Evaluate a prospective access request against an ODRL policy.
@@ -1083,6 +1086,12 @@ def evaluate_ODRL_access_request_on_dataframe(
         With -1 prohibited-by-default (default value): the access request is to be rejected unless it matches a permission.
         With 0 unspecified-by-default: the response to the access request will be unspecified if it does not match a permission or a prohibition.
 
+    candidate_feature : either None, or a URI. If a URI is used, the evaluation should consider all possible uses of the
+        elements of candidate_objects as feature candidate_feature
+
+    candidate_objects : either none, or a python list of values. It is only used if candidate_feature is not None
+
+    parent_messages : either None or a list of strings. If not None, they are added to the accept_explanation list of strings.
 
     Returns
     -------
@@ -1102,9 +1111,225 @@ def evaluate_ODRL_access_request_on_dataframe(
                 }
             ]
         }
+
+
+    Multiple-value testing
+    ----------------------
+    A request feature can be assigned a list of values to test the request
+    separately for each value. For example, a request containing
+    {"action": ["read", "write", "delete"]} will be evaluated three times,
+    once for each action.
+
+    At most one feature in the access_request dictionary may contain a list.
+    If multiple features contain lists, the function returns an error.
+    Similarly, a list-valued feature cannot be combined with an explicitly
+    supplied candidate_feature argument.
+
+    Alternatively, multiple values can be tested by specifying
+    candidate_feature and candidate_objects directly. The candidate_feature
+    must not already be present in the access_request dictionary.
+
+    Automatic action testing
+    ------------------------
+    If the access_request does not specify a value for the action feature,
+    and candidate_feature has not been set to a different feature, the
+    function automatically tests all actions defined in the policy.
+    This allows users to discover which policy actions would be accepted
+    for the other features specified in their request.
+
+    Return value for multiple-value testing
+    ---------------------------------------
+    When multiple values are tested, the function returns a list of
+    evaluation results rather than a single evaluation result. Each list
+    element is a dictionary containing:
+        - candidate_feature: the feature whose values are being tested.
+        - candidate_value: the particular value being tested.
+        - accept_decision: the resulting acceptance decision.
+        - full_report: the complete evaluation report for that value.
+
     """
     ontology_files = list(ontology_files or [])
     ontology_graphs = list(ontology_graphs or [])
+
+    accept_explanation = []
+    if parent_messages:
+        accept_explanation.extend(parent_messages)
+
+    # ---------------------------------------------------------
+    # HANDLE LIST VALUES IN THE ACCESS REQUEST
+    # ---------------------------------------------------------
+    # Find request features whose values are lists.
+    list_features = [
+        (key, value)
+        for key, value in access_request.items()
+        if isinstance(value, list)
+    ]
+
+    # Case A:
+    # More than one feature contains a list of candidate values.
+    if len(list_features) > 1:
+        return {
+            "permissions_matched": None,
+            "prohibitions_matched": None,
+            "accept_decision": "ERROR",
+            "accept_explanation": [
+                "Error: features in the request object should normally be simple strings (they can represent sets using space or | separator), and no more than one feature in your request object should have a list of values to test candidate values from. Your request contained more than one such list."
+            ]
+        }
+
+    # Case B:
+    # One feature contains a list, but candidate_feature has also been explicitly supplied.
+    if len(list_features) == 1 and candidate_feature is not None:
+        return {
+            "permissions_matched": None,
+            "prohibitions_matched": None,
+            "accept_decision": "ERROR",
+            "accept_explanation": [
+                "Error: one feature in your request object is a list of values, which indicates values to test candidate values from. However, you have also set a value for candidate_feature, indicating possibly another set of values to test from. This is not supported. To fix this, either make sure all features in the request object are simple strings, or set candidate_feature and candidate_objects values to None."
+            ]
+        }
+
+    # Case C:
+    # One feature contains a list, and candidate_feature has not
+    # been supplied. Automatically use that feature and its list
+    # as the candidate_feature and candidate_objects.
+    if len(list_features) == 1 and candidate_feature is None:
+        candidate_feature_from_request, candidate_values_from_request = list_features[0]
+        candidate_access_request = access_request.copy()
+        # Remove the feature that will be tested as candidate values.
+        candidate_access_request.pop(candidate_feature_from_request)
+        return evaluate_ODRL_access_request_on_dataframe(
+            access_request=candidate_access_request,
+            policy=policy,
+            FEATURE_TYPE_MAP=FEATURE_TYPE_MAP,
+            df=df,
+            evaluation_state=evaluation_state,
+            semantics_for_duties=semantics_for_duties,
+            semantics_by_default=semantics_by_default,
+            reasoning=reasoning,
+            ontology_files=ontology_files,
+            ontology_graphs=ontology_graphs,
+            candidate_feature=candidate_feature_from_request,
+            candidate_objects=candidate_values_from_request,
+            parent_messages=parent_messages
+        )
+
+    # ---------------------------------------------------------
+    # 0) HANDLE REQUESTS WITHOUT AN ACTION
+    # ---------------------------------------------------------
+
+    request_has_action = (
+            ODRL_ACTION in access_request
+            and access_request[ODRL_ACTION] not in (None, "")
+    )
+
+    # Case 1:
+    # The request has no action, but the caller is testing
+    # a different feature.
+    if not request_has_action and candidate_feature not in (None, ODRL_ACTION):
+        return {
+            "permissions_matched": None,
+            "prohibitions_matched": None,
+            "accept_decision": "ERROR",
+            "accept_explanation": [
+                "Error: you have the set the candidate_feature input value to test different non-action values in the request, but your request object does not define an action. To fix this, you should define an action in the request"
+            ]
+        }
+
+    # Case 2:
+    # The request has no action and no candidate_feature.
+    # Automatically test every action defined in the policy.
+    if not request_has_action and candidate_feature is None:
+        all_actions = list(get_components(policy, "action"))
+
+        return evaluate_ODRL_access_request_on_dataframe(
+            access_request=access_request,
+            policy=policy,
+            FEATURE_TYPE_MAP=FEATURE_TYPE_MAP,
+            df=df,
+            evaluation_state=evaluation_state,
+            semantics_for_duties=semantics_for_duties,
+            semantics_by_default=semantics_by_default,
+            reasoning=reasoning,
+            ontology_files=ontology_files,
+            ontology_graphs=ontology_graphs,
+            candidate_feature=ODRL_ACTION,
+            candidate_objects=all_actions,
+            parent_messages=[
+                "Your request did not specify an action, nor a list of actions to test. Thus the evaluator is defaulting to testing all of the actions defined in the policy to see which would be accepted and which rejected for your access request."
+            ]
+        )
+
+    # ---------------------------------------------------------
+    # 0.05) HANDLE CANDIDATE FEATURE EVALUATION
+    # ---------------------------------------------------------
+
+    if candidate_feature is not None:
+
+        # Case 1:
+        # The request already specifies a value for the candidate feature.
+        if candidate_feature in access_request:
+            return {
+                "permissions_matched": None,
+                "prohibitions_matched": None,
+                "accept_decision": "ERROR",
+                "accept_explanation": [
+                    f"Error: you have the set the candidate_feature input value to {candidate_feature}, however your request already specifies a fixed value for it. To fix this, either change the candidate_feature you want tested for different values, or remove it from the request object itself."
+                ]
+            }
+
+        # Case 2:
+        # No candidate values have been provided.
+        if candidate_objects is None or len(candidate_objects) == 0:
+            return {
+                "permissions_matched": None,
+                "prohibitions_matched": None,
+                "accept_decision": "ERROR",
+                "accept_explanation": [
+                    f"Error: you have the set the candidate_feature input value to {candidate_feature}, however you have not provided any values to test in the candidate_objects input."
+                ]
+            }
+
+        # Case 3:
+        # Evaluate the request once for each candidate value.
+        candidate_results = []
+
+        for candidate_value in candidate_objects:
+            # Make a copy so that the original access_request is not modified.
+            candidate_access_request = access_request.copy()
+            # Add the candidate feature and its current test value.
+            candidate_access_request[candidate_feature] = candidate_value
+            # Evaluate this particular candidate value.
+            evaluation_result = evaluate_ODRL_access_request_on_dataframe(
+                access_request=candidate_access_request,
+                policy=policy,
+                FEATURE_TYPE_MAP=FEATURE_TYPE_MAP,
+                df=df,
+                evaluation_state=evaluation_state,
+                semantics_for_duties=semantics_for_duties,
+                semantics_by_default=semantics_by_default,
+                reasoning=reasoning,
+                ontology_files=ontology_files,
+                ontology_graphs=ontology_graphs,
+                candidate_feature=None,
+                candidate_objects=None,
+                parent_messages=[
+                    f"This is the test of feature {candidate_feature} when its value is {candidate_value}."
+                ]
+            )
+
+            candidate_results.append({
+                "candidate_feature": candidate_feature,
+                "candidate_value": candidate_value,
+                "accept_decision": evaluation_result["accept_decision"],
+                "full_report": evaluation_result
+            })
+
+        return candidate_results
+
+    # ---------------------------------------------------------
+    # 0.1) REASONING EXPANSION
+    # ---------------------------------------------------------
 
     reasoning_expansion = None
     if reasoning:
@@ -1168,8 +1393,6 @@ def evaluate_ODRL_access_request_on_dataframe(
     # ---------------------------------------------------------
     # 3) Convert access request into a pandas Series
     # ---------------------------------------------------------
-
-    accept_explanation = []
 
     # add datetime set to now, if none is specified, as an access request is never about the past
     if DT_COL not in access_request or access_request[DT_COL] in (None, ""):
@@ -1872,6 +2095,27 @@ def evaluate_ODRL_from_files_streaming(
 #                                 "example_policies/isPartOf1.csv")
 #print(result)
 
-#access_request_result = evaluate_ODRL_access_request_from_string(
-#)
+access_request_result = evaluate_ODRL_access_request_from_string(
+    """
+    {
+  "http://www.w3.org/ns/odrl/2/Asset": "http://example.com/asset:9898.movie"
+}
+    """,
+    """
+    @prefix odrl: <http://www.w3.org/ns/odrl/2/> .
+
+<http://example.com/policy:1010>
+  a odrl:Set ;
+  odrl:prohibition [
+    odrl:action odrl:compress ;
+  ] ;
+  odrl:permission [
+    odrl:action odrl:transfer ;
+    odrl:target odrl:asset1 ;
+  ] ;
+  odrl:permission [
+    odrl:action odrl:use ;
+  ] .
+    """
+)
 #print(access_request_result)

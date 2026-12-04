@@ -166,6 +166,43 @@ st.markdown(
         margin-top: 0.5rem;
         margin-bottom: 1.5rem;
     }
+    
+    .odrl-multiple-values-heading {
+        background-color: rgba(128, 128, 128, 0.16);
+        border-left: 5px solid #808080;
+        border-radius: 0.5rem;
+        padding: 1rem 1.25rem;
+        margin: 1rem 0;
+        font-weight: 600;
+    }
+    
+    .odrl-candidate-list {
+        list-style: none;
+        padding-left: 0;
+        margin-top: 0.75rem;
+    }
+    
+    .odrl-candidate-item {
+        border-radius: 0.4rem;
+        padding: 0.65rem 1rem;
+        margin-bottom: 0.5rem;
+        border-left: 5px solid;
+    }
+    
+    .odrl-candidate-green {
+        background-color: rgba(40, 167, 69, 0.12);
+        border-left-color: #28a745;
+    }
+    
+    .odrl-candidate-red {
+        background-color: rgba(220, 53, 69, 0.12);
+        border-left-color: #dc3545;
+    }
+    
+    .odrl-candidate-yellow {
+        background-color: rgba(255, 193, 7, 0.16);
+        border-left-color: #ffc107;
+    }
 
     </style>
     """,
@@ -1561,6 +1598,9 @@ st.markdown(
     7) Optionally you can also click on the `Add to State of the World` button to record that the action you are requesting permission
     for has now been performed. You can do this to record performing a duty action, before checking if this allows you to 
     exercise a permission with duties. 
+    8) Optionally, you can test multiple values for a single feature by entering a list of values for that feature in the access request. 
+    Alternatively, omit the action to test all actions specified in the policy. The result for each candidate value will be shown below, 
+    with its full report available in the accompanying details.
     """
 )
 
@@ -2304,31 +2344,39 @@ if (
         # }
         # ----------------------------------------------------
 
-        st.session_state.evaluation_accept_decision = (
-            payload.get("accept_decision")
-        )
+        # ----------------------------------------------------
+        # Store the evaluator's access decision and explanation
+        # ----------------------------------------------------
 
-        accept_explanation = payload.get(
-            "accept_explanation",
-            []
-        )
-
-        # Normalise the explanation so the UI can safely render
-        # it as a bullet-point list.
-        if accept_explanation is None:
-            accept_explanation = []
-
-        elif isinstance(accept_explanation, str):
-            accept_explanation = [accept_explanation]
+        if isinstance(payload, list):
+            # Multiple candidate values are being tested.
+            # The individual decisions are stored in the list.
+            st.session_state.evaluation_accept_decision = None
+            st.session_state.evaluation_accept_explanation = []
 
         else:
-            accept_explanation = list(
+            st.session_state.evaluation_accept_decision = (
+                payload.get("accept_decision")
+            )
+
+            accept_explanation = payload.get(
+                "accept_explanation",
+                []
+            )
+
+            if accept_explanation is None:
+                accept_explanation = []
+
+            elif isinstance(accept_explanation, str):
+                accept_explanation = [accept_explanation]
+
+            else:
+                accept_explanation = list(accept_explanation)
+
+            st.session_state.evaluation_accept_explanation = (
                 accept_explanation
             )
 
-        st.session_state.evaluation_accept_explanation = (
-            accept_explanation
-        )
 
 
 # ============================================================
@@ -2339,139 +2387,195 @@ st.subheader("Evaluation Outcome")
 
 if st.session_state.evaluation_result_text:
 
-    accept_decision = (
-        st.session_state.evaluation_accept_decision
-    )
-
-    accept_explanation = (
-        st.session_state.evaluation_accept_explanation
+    result_payload = json.loads(
+        st.session_state.evaluation_result_text
     )
 
     # --------------------------------------------------------
-    # Determine outcome presentation
+    # MULTIPLE CANDIDATE VALUES
     # --------------------------------------------------------
 
-    if accept_decision is True:
+    if isinstance(result_payload, list):
 
-        result_payload = json.loads(
-            st.session_state.evaluation_result_text
+        import html
+
+        candidate_feature = (
+            result_payload[0].get("candidate_feature", "feature")
+            if result_payload
+            else "feature"
         )
 
-        permissions = result_payload.get(
-            "permissions_matched", []
+        st.markdown(
+            f"""
+            <div class="odrl-multiple-values-heading">
+                Testing different values for
+                {html.escape(humanise_iri(candidate_feature))}
+            </div>
+            """,
+            unsafe_allow_html=True
         )
 
-        prohibitions = result_payload.get(
-            "prohibitions_matched", []
-        )
+        html_parts = [
+            '<ul class="odrl-candidate-list">'
+        ]
 
-        has_permission_duties = any(
-            bool(permission.get("duties", []))
-            for permission in permissions
-        )
+        for candidate_result in result_payload:
 
-        has_permission_conditions = any(
-            bool(
-                permission.get("conditions", [])
-                or permission.get("constraints", [])
+            candidate_value = candidate_result.get(
+                "candidate_value", ""
             )
-            for permission in permissions
-        )
 
-        has_conditional_prohibition = any(
-            bool(
-                prohibition.get("conditions", [])
-                or prohibition.get("constraints", [])
+            decision = candidate_result.get(
+                "accept_decision"
             )
-            for prohibition in prohibitions
+
+            if decision is True:
+                css_class = "odrl-candidate-green"
+                decision_text = "Access Granted"
+
+            elif decision is False:
+                css_class = "odrl-candidate-red"
+                decision_text = "Request Denied"
+
+            else:
+                css_class = "odrl-candidate-yellow"
+                decision_text = "Could Not be Computed"
+
+            value_text = html.escape(
+                humanise_value(candidate_value)
+            )
+
+            html_parts.append(
+                f'<li class="odrl-candidate-item {css_class}">'
+                f'<strong>{value_text}</strong>'
+                f' — {decision_text}'
+                f'</li>'
+            )
+
+        html_parts.append('</ul>')
+
+        st.markdown(
+            "".join(html_parts),
+            unsafe_allow_html=True
         )
 
-        is_conditional = (
+    # --------------------------------------------------------
+    # SINGLE EVALUATION RESULT (EXISTING BEHAVIOUR)
+    # --------------------------------------------------------
+
+    else:
+
+        accept_decision = (
+            st.session_state.evaluation_accept_decision
+        )
+
+        accept_explanation = (
+            st.session_state.evaluation_accept_explanation
+        )
+
+        if accept_decision is True:
+
+            permissions = result_payload.get(
+                "permissions_matched", []
+            )
+
+            prohibitions = result_payload.get(
+                "prohibitions_matched", []
+            )
+
+            has_permission_duties = any(
+                bool(permission.get("duties", []))
+                for permission in permissions
+            )
+
+            has_permission_conditions = any(
+                bool(
+                    permission.get("conditions", [])
+                    or permission.get("constraints", [])
+                )
+                for permission in permissions
+            )
+
+            has_conditional_prohibition = any(
+                bool(
+                    prohibition.get("conditions", [])
+                    or prohibition.get("constraints", [])
+                )
+                for prohibition in prohibitions
+            )
+
+            is_conditional = (
                 has_permission_duties
                 or has_permission_conditions
                 or has_conditional_prohibition
-        )
+            )
 
-        if is_conditional:
+            if is_conditional:
+                outcome_css_class = (
+                    "odrl-outcome odrl-outcome-unknown"
+                )
+                outcome_icon = "⚠️"
+                outcome_text = "Access Granted Conditionally"
+            else:
+                outcome_css_class = (
+                    "odrl-outcome odrl-outcome-granted"
+                )
+                outcome_icon = "✅"
+                outcome_text = "Access Granted"
+
+        elif accept_decision is False:
+
+            outcome_css_class = (
+                "odrl-outcome odrl-outcome-denied"
+            )
+            outcome_icon = "⛔"
+            outcome_text = "Request Denied"
+
+        else:
+
             outcome_css_class = (
                 "odrl-outcome odrl-outcome-unknown"
             )
             outcome_icon = "⚠️"
-            outcome_text = "Access Granted Conditionally"
-        else:
-            outcome_css_class = (
-                "odrl-outcome odrl-outcome-granted"
-            )
-            outcome_icon = "✅"
-            outcome_text = "Access Granted"
+            outcome_text = "Request Could Not be Computed"
 
-
-    elif accept_decision is False:
-
-        outcome_css_class = (
-            "odrl-outcome odrl-outcome-denied"
-        )
-
-        outcome_icon = "⛔"
-        outcome_text = "Request Denied"
-
-    else:
-
-        outcome_css_class = (
-            "odrl-outcome odrl-outcome-unknown"
-        )
-
-        outcome_icon = "⚠️"
-        outcome_text = "Request Could Not be Computed"
-
-    # --------------------------------------------------------
-    # Prominent outcome banner
-    # --------------------------------------------------------
-
-    st.markdown(
-        f"""
-        <div class="{outcome_css_class}">
-            <span class="odrl-outcome-icon">
-                {outcome_icon}
-            </span>
-            <span>
-                {outcome_text}
-            </span>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
-    # --------------------------------------------------------
-    # Outcome explanation
-    # --------------------------------------------------------
-
-    st.markdown(
-        "#### Outcome Explanation"
-    )
-
-    if accept_explanation:
-
+        # Prominent outcome banner
         st.markdown(
-            '<div class="odrl-outcome-explanation">',
+            f"""
+            <div class="{outcome_css_class}">
+                <span class="odrl-outcome-icon">
+                    {outcome_icon}
+                </span>
+                <span>
+                    {outcome_text}
+                </span>
+            </div>
+            """,
             unsafe_allow_html=True
         )
 
-        for explanation in accept_explanation:
+        # Outcome explanation
+        st.markdown("#### Outcome Explanation")
+
+        if accept_explanation:
+
             st.markdown(
-                f"- {explanation}"
+                '<div class="odrl-outcome-explanation">',
+                unsafe_allow_html=True
             )
 
-        st.markdown(
-            "</div>",
-            unsafe_allow_html=True
-        )
+            for explanation in accept_explanation:
+                st.markdown(f"- {explanation}")
 
-    else:
+            st.markdown(
+                "</div>",
+                unsafe_allow_html=True
+            )
 
-        st.info(
-            "No outcome explanation was provided."
-        )
+        else:
+            st.info(
+                "No outcome explanation was provided."
+            )
 
 
 # ============================================================
@@ -2492,15 +2596,24 @@ if st.session_state.evaluation_result_text:
         # Human-readable permission/prohibition details
         # ----------------------------------------------------
 
-        displayed = render_evaluation_notifications(
-            result_payload
-        )
+        if isinstance(result_payload, list):
 
-        if not displayed:
             st.info(
-                "No matching permissions or prohibitions "
-                "were found for this access request."
+                "The full evaluation report for each candidate "
+                "value is available in the raw evaluation result."
             )
+
+        else:
+
+            displayed = render_evaluation_notifications(
+                result_payload
+            )
+
+            if not displayed:
+                st.info(
+                    "No matching permissions or prohibitions "
+                    "were found for this access request."
+                )
 
         # ----------------------------------------------------
         # Raw result is hidden by default.

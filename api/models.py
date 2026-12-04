@@ -165,9 +165,13 @@ class ValidateODRLResponse(BaseModel):
 class EvaluateAccessRequest(BaseModel):
     access_request: dict[str, Any] = Field(
         description=(
-            "A prospective access request represented as a JSON object. "
+             "A prospective access request represented as a JSON object. "
             "The keys should be ODRL feature IRIs, such as Action, Party, "
-            "Asset, or other left operand features referenced by the policy."
+            "Asset, or other left operand features referenced by the policy. "
+            "You may provide a list of values for one feature to evaluate "
+            "multiple candidate values. Only one feature may contain a list. "
+            "Alternatively, omit the Action feature to evaluate all actions "
+            "specified in the policy."
         )
     )
 
@@ -247,6 +251,27 @@ class EvaluateAccessRequest(BaseModel):
                     "semantics_for_duties": 1,
                     "semantics_by_default": -1,
                     "reasoning": True,
+                },
+                {
+                    "policy": (
+                        "@prefix odrl: <http://www.w3.org/ns/odrl/2/> .\n"
+                        "<http://example.com/policy:1010>\n"
+                        "  a odrl:Set ;\n"
+                        "  odrl:permission [\n"
+                        "    odrl:action odrl:use ;\n"
+                        "    odrl:target <http://example.com/asset:9898.movie>\n"
+                        "  ] ."
+                    ),
+                    "access_request": {
+                        "http://www.w3.org/ns/odrl/2/Action": [
+                            "http://www.w3.org/ns/odrl/2/use",
+                            "http://www.w3.org/ns/odrl/2/print",
+                            "http://www.w3.org/ns/odrl/2/delete"
+                        ],
+                        "http://www.w3.org/ns/odrl/2/Asset": (
+                            "http://example.com/asset:9898.movie"
+                        )
+                    }
                 }
             ]
         }
@@ -278,5 +303,28 @@ class EvaluateAccessResponse(BaseModel):
         description=(
             "Human-readable explanations describing why the access request "
             "was accepted, rejected, or left unspecified."
+        )
+    )
+
+
+class CandidateEvaluationResponse(BaseModel):
+    candidate_feature: str = Field(
+        description="The feature being tested."
+    )
+
+    candidate_value: Any = Field(
+        description="The candidate value being evaluated."
+    )
+
+    accept_decision: bool | None = Field(
+        description=(
+            "The resulting access decision for this candidate value. "
+            "True means accepted, False means rejected, and null means unspecified."
+        )
+    )
+
+    full_report: EvaluateAccessResponse = Field(
+        description=(
+            "The complete evaluation report for this candidate value."
         )
     )

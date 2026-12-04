@@ -15,7 +15,7 @@ from api.models import (
     ValidateODRLRequest,
     ValidateODRLResponse,
     EvaluateAccessResponse,
-    EvaluateAccessRequest
+    EvaluateAccessRequest, CandidateEvaluationResponse
 )
 
 EXTERNAL_PREFIX = os.environ.get("ODRL_EXTERNAL_PREFIX", "").strip("/")
@@ -25,6 +25,7 @@ app = FastAPI(
     title="ODRL Evaluator API",
     version="1.0.0",
     root_path=ROOT_PATH,
+    telemetry={"logs": False},
 )
 
 @app.get("/health")
@@ -92,7 +93,7 @@ def validate_odrl(request: ValidateODRLRequest):
 
 @app.post(
     "/evaluate_access_request",
-    response_model=EvaluateAccessResponse
+    response_model=EvaluateAccessResponse | list[CandidateEvaluationResponse]
 )
 def evaluate_access_request(request: EvaluateAccessRequest):
     try:
@@ -110,6 +111,21 @@ def evaluate_access_request(request: EvaluateAccessRequest):
             reasoning=request.reasoning,
         )
 
+        # Multiple candidate values were evaluated
+        if isinstance(result, list):
+            return [
+                CandidateEvaluationResponse(
+                    candidate_feature=item["candidate_feature"],
+                    candidate_value=item["candidate_value"],
+                    accept_decision=item["accept_decision"],
+                    full_report=EvaluateAccessResponse(
+                        **item["full_report"]
+                    )
+                )
+                for item in result
+            ]
+
+        # A single access request was evaluated
         return EvaluateAccessResponse(
             permissions_matched=result["permissions_matched"],
             prohibitions_matched=result["prohibitions_matched"],
