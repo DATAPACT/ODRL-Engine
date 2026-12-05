@@ -167,13 +167,26 @@ st.markdown(
         margin-bottom: 1.5rem;
     }
     
-    .odrl-multiple-values-heading {
-        background-color: rgba(128, 128, 128, 0.16);
-        border-left: 5px solid #808080;
+     .odrl-multiple-values-heading {
         border-radius: 0.5rem;
         padding: 1rem 1.25rem;
         margin: 1rem 0;
         font-weight: 600;
+    }
+    
+    .odrl-multiple-values-green {
+        background-color: rgba(40, 167, 69, 0.12);
+        border-left: 5px solid #28a745;
+    }
+    
+    .odrl-multiple-values-yellow {
+        background-color: rgba(255, 193, 7, 0.16);
+        border-left: 5px solid #ffc107;
+    }
+    
+    .odrl-multiple-values-red {
+        background-color: rgba(220, 53, 69, 0.12);
+        border-left: 5px solid #dc3545;
     }
     
     .odrl-candidate-list {
@@ -2405,15 +2418,106 @@ if st.session_state.evaluation_result_text:
             else "feature"
         )
 
+        testing_message = (
+            f"Evaluating different values for "
+            f"{html.escape(humanise_iri(candidate_feature))}"
+        )
+
+        # --------------------------------------------------------
+        # Count the candidate outcomes
+        # --------------------------------------------------------
+
+        n_accepted = sum(
+            1
+            for candidate_result in result_payload
+            if candidate_result.get("accept_decision") is True
+        )
+
+        n_rejected = sum(
+            1
+            for candidate_result in result_payload
+            if candidate_result.get("accept_decision") is False
+        )
+
+        n_unspecified = sum(
+            1
+            for candidate_result in result_payload
+            if candidate_result.get("accept_decision") is None
+        )
+
+        total_number_of_elements = len(result_payload)
+
+        # --------------------------------------------------------
+        # Determine header colour and message
+        # --------------------------------------------------------
+
+        if n_rejected == 0 and n_unspecified == 0:
+
+            heading_css_class = "odrl-multiple-values-green"
+
+            message_parts = [
+                f"All {n_accepted} candidate options are accepted."
+            ]
+
+        elif n_accepted == 0:
+
+            heading_css_class = "odrl-multiple-values-red"
+
+            message_parts = [
+                "No candidate options are accepted."
+            ]
+
+            if n_rejected > 0:
+                message_parts.append(
+                    f"{n_rejected} are rejected."
+                )
+
+            if n_unspecified > 0:
+                message_parts.append(
+                    f"{n_unspecified} are not computable."
+                )
+
+        else:
+
+            heading_css_class = "odrl-multiple-values-yellow"
+
+            message_parts = [
+                f"Out of {total_number_of_elements} candidate options:"
+            ]
+
+            if n_accepted > 0:
+                message_parts.append(
+                    f"{n_accepted} are accepted."
+                )
+
+            if n_rejected > 0:
+                message_parts.append(
+                    f"{n_rejected} are rejected."
+                )
+
+            if n_unspecified > 0:
+                message_parts.append(
+                    f"{n_unspecified} are not computable."
+                )
+
+        summary_message = " ".join(message_parts)
+
+        # --------------------------------------------------------
+        # Display the coloured summary header
+        # --------------------------------------------------------
+
         st.markdown(
             f"""
-            <div class="odrl-multiple-values-heading">
-                Testing different values for
-                {html.escape(humanise_iri(candidate_feature))}
+            <div class="odrl-multiple-values-heading {heading_css_class}">
+                {testing_message} — {html.escape(summary_message)}
             </div>
             """,
             unsafe_allow_html=True
         )
+
+        # --------------------------------------------------------
+        # Display individual candidate results
+        # --------------------------------------------------------
 
         html_parts = [
             '<ul class="odrl-candidate-list">'
@@ -2458,6 +2562,7 @@ if st.session_state.evaluation_result_text:
             "".join(html_parts),
             unsafe_allow_html=True
         )
+
 
     # --------------------------------------------------------
     # SINGLE EVALUATION RESULT (EXISTING BEHAVIOUR)
