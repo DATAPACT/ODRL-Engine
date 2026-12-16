@@ -391,7 +391,13 @@ def generate_access_request_from_policies(
 
     # Write the dictionary to a JSON file.
     with open(json_file, "w", encoding="utf-8") as file:
-        json.dump(access_request, file, indent=4, ensure_ascii=False)
+        json.dump(
+            access_request,
+            file,
+            indent=4,
+            ensure_ascii=False,
+            default=str
+        )
 
     return access_request, validity_achieved
 

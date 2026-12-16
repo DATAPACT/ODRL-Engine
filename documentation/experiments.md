@@ -33,6 +33,20 @@ To run scalability tests, run `scalability_tests.py` with one of the following c
 * POLICY for the total number of rules per policy (split between permissions, permissions and prohibitions, and permissions and obligations)
 * COMPLEX for complex policies with permissions, prohibitions, obligations, duties, remedies, etc.
 
+#### Access Control Tests
+
+To run tests for access control, use the `benchmark_access_control` function. It will test the average time
+it takes to perform an access request evaluation for policies of increasing size. It will use the same ODRL generation 
+parameters as the ones used for monitoring, with the exception that the number of rules in a policy will be equally split
+between permissions and prohibitions.
+
+* `ACCESS_CONTROL_POLICY_SIZE_START` the minimum number of rules to start with
+* `ACCESS_CONTROL_POLICY_SIZE_END` the maximum number of rules in a rule to test
+* `ACCESS_CONTROL_POLICY_SIZE_STEP` the increase of number of rules between test configurations
+* `ACCESS_CONTROL_REASONING` set to true if reasoning should be enabled, false otherwise
+
+
+
 ### Example
 
 For example, to reproduce the results in the following graph:
