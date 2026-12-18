@@ -2,7 +2,8 @@
 
 These guides explains how to use the OVAL evaluator. The main inputs for the Evaluation functions are:
 * An ODRL Policy
-* A State of the World CSV file (described below)
+* A State of the World CSV file (described below, optional for Access Control evaluation)
+* An Access Request JSON object (described below, only for Access Control evaluation)
 * Optionally, an Evaluation State file (described below)
 
 Several features, like reasoning and dynamic profile/ontology loading can be disabled, if not required, to increase performance.
@@ -141,6 +142,13 @@ Note 2: When reporting on conditions on null values that would cause a rule to m
 expression of conditions is satisfiable. For example, it could report that a permission would match if the "price" LeftOperand
 is > than 10 and also < 5, even though it is impossible to satisfy both conditions in the same request.
 
+#### Semantics Options
+
+* Events that are neither permitted nor prohibited are regulated by the `semantics_by_default` parameter. The default is `-1`
+that is, prohibited-by-default, which implies events are prohibited unless explicitly permitted. 
+If set to `1` permitted-by-default semantics is used, which means events are always permitted unless 1) explicitly prohibited or
+if 2) there is a permission that explicitly permits them, but that permission lists a duty that is not satisfied.
+
 #### Guides List
 
 The evaluation guides provided are:
@@ -200,7 +208,9 @@ _Last Updated 26/08/2026_
 * Obtain the Policy file, the access request JSON file, (optionally) State of the World file and (optionally) Evaluation State file to be used as inputs.
 * Make sure you have Python and all the modules of requirements.txt available.
 * Clone the project and in your python function import the `ODRL_Evaluator.py` script
-* Call the function `ODRL_Evaluator.evaluate_ODRL_access_request_from_files`
+* Call the function `ODRL_Evaluator.evaluate_ODRL_access_request_from_files`. This function takes, at a minimum
+the JSON access request object as `access_request_file` and the ODRL policy file as `policy_file`. Optional parameters
+like `semantics_by_default` can also be set.
 * Call function `evaluate_ODRL_access_request_from_strings` if you want to pass raw strings as input.
 
 ## Evaluating a Policy for Monitoring Through the GUI
@@ -213,6 +223,7 @@ You try a live version on on [DIPS](https://dips.soton.ac.uk/odrl-engine/odrl-en
 
 * After installation, open the Monitoring Evaluator app (by default http://localhost:8031/evaluator-for-monitoring/ on a localhost docker deployment)
 ![Evaluator screen](screenshot_1.png)
+* Change the semantics by default toggle if you want to use permission-by-default semantics
 * Click the "Upload" button under "ODRL Policy" and upload an RDF file containing an ODRL policy 
 (in any RDF serialisation), for example [this policy](../../../test_cases/evaluation/monitoring_non_compliant/constraints1.ttl)
 ![Evaluator screen with policy uploaded](screenshot_2.png)
@@ -236,7 +247,7 @@ _Last Updated 25/08/2026_
 * You can try an API call using the Swagger API (http://localhost:8031/api/docs on a localhost docker installation), 
 or by directly calling the API (http://localhost:8031/api/evaluate_policy_on_sotw)
 * Pass the string content of the Policy file, State of the World file and (optionally) Evaluation State file
-as the `policy`, `sotw` and `evaluation_state` fields (respectively) of the request object.
+as the `policy`, `sotw` and `evaluation_state` fields (respectively) of the request object. Other optional parameters can be set such as `semantics_by_default`.
 * The API call will return a JSON object as a return value, and the boolean result of the compliance check can be found
 in the `valid` field.
 
@@ -251,5 +262,5 @@ _Last Updated 25/08/2026_
 * Make sure you have Python and all the modules of requirements.txt available.
 * Clone the project and in your python function import the `ODRL_Evaluator.py` script
 * Call the function `ODRL_Evaluator.evaluate_ODRL_from_files` with the path to the policy file, State of the World file
-  (and optionally Evaluation State file) as input.
+  (and optionally Evaluation State file) as input. Other optional parameters can be set such as `semantics_by_default`.
 * Call function `evaluate_ODRL_from_strings` if you want to pass raw strings as input.
