@@ -294,12 +294,32 @@ def parse_ontology(policy, ontology_files=None, ontology_graphs=None):
         "classes": classes,
     }
 
-# Warning: this function has not been tested in the latest version of OVAL
-def evaluate_ODRL_from_files_merge_policies(policy_files, SotW_file):
+def evaluate_ODRL_from_files_merge_policies(
+        policy_files,
+        SotW_file,
+        reasoning=True,
+        ontology_files=None,
+        ontology_graphs=None,
+        resolve_remote_ontologies=True
+    ):
+    ontology_files = list(ontology_files or [])
+    ontology_graphs = list(ontology_graphs or [])
+
     graph_rules = []
     features = []
     for file in policy_files:
         graph = rdf_utils.load(file)[0]
+
+        if reasoning:
+            ontology_graphs.append(graph)
+
+            if resolve_remote_ontologies:
+                ontology_graphs.extend(
+                    resolve_graphs_from_profiles(
+                        extract_profiles(graph)
+                    )
+                )
+
         graph_rules.append(extract_rule_list_from_policy(graph))
         features.append(extract_features_list_from_policy(graph))
 
@@ -330,7 +350,14 @@ def evaluate_ODRL_from_files_merge_policies(policy_files, SotW_file):
 
     df = pd.read_csv(SotW_file,dtype=str,keep_default_na=False)
 
-    return evaluate_ODRL_on_dataframe(merged_graph_rules[0], df, merged_feature_map)
+    return evaluate_ODRL_on_dataframe(
+        merged_graph_rules[0],
+        df,
+        merged_feature_map,
+        reasoning=reasoning,
+        ontology_files=ontology_files,
+        ontology_graphs=ontology_graphs
+    )
 
 def eval_count(value, constraint, OPS_MAP):
     left, op_symbol, right = constraint
