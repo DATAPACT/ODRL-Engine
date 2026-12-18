@@ -29,6 +29,16 @@ class EvaluateRequest(BaseModel):
         )
     )
 
+    semantics_by_default: int = Field(
+        default=-1,
+        description=(
+            "Default decision semantics when an event matches neither "
+            "a permission nor a prohibition. Use 1 for permitted-by-default, "
+            "-1 for prohibited-by-default, or 0 for unspecified-by-default. "
+            "Default is -1."
+        )
+    )
+
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [

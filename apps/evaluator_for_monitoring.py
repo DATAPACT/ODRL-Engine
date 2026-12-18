@@ -28,9 +28,9 @@ COLUMNS_TIMEOUT_SECONDS = int(os.environ.get("ODRL_STREAMLIT_COLUMNS_TIMEOUT_SEC
 # Worker functions (must be top-level/picklable for multiprocessing)
 # ------------------------------
 
-def _run_evaluation(policy_paths, sotw_path, result_queue):
+def _run_evaluation(policy_paths, sotw_path, semantics_by_default, result_queue):
     try:
-        result = Evaluator.evaluate_ODRL_from_files_merge_policies(policy_paths, sotw_path)
+        result = Evaluator.evaluate_ODRL_from_files_merge_policies(policy_paths, sotw_path, semantics_by_default=semantics_by_default)
         result_queue.put(("ok", result))
     except Exception as e:
         result_queue.put(("error", str(e)))
@@ -116,6 +116,21 @@ if "policy_suffix" not in st.session_state:
 
 if "sotw_upload_id" not in st.session_state:
     st.session_state.sotw_upload_id = None
+
+# Default semantics selection
+if "permitted_by_default" not in st.session_state:
+    st.session_state.permitted_by_default = False
+
+permitted_by_default = st.toggle(
+    "Permitted-by-Default Semantics",
+    key="permitted_by_default",
+    help=(
+        "When enabled, events are permitted unless explicitly prohibited. "
+        "When disabled, events are prohibited unless explicitly permitted."
+    )
+)
+
+semantics_by_default = 1 if permitted_by_default else -1
 
 # ------------------------------
 # Layout
@@ -360,7 +375,7 @@ if evaluate_button:
         with st.spinner("Evaluating policy..."):
             status, payload = _run_with_timeout(
                 _run_evaluation,
-                ([policy_path], sotw_path),
+                ([policy_path], sotw_path, semantics_by_default),
                 EVAL_TIMEOUT_SECONDS,
             )
 

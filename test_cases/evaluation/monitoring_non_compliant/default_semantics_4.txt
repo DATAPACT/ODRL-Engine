@@ -1,0 +1,3 @@
+should not be allowed as one of the documents John is printing is one he is prohibited from printing
+default-semantics
+1 permission-by-default

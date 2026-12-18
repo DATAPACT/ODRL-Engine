@@ -1,0 +1,3 @@
+should be allowed even though there are actions in the SotW not specified in the policy, as none is explicitly prohibited
+default-semantics
+1 permission-by-default

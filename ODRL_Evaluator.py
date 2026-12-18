@@ -300,7 +300,8 @@ def evaluate_ODRL_from_files_merge_policies(
         reasoning=True,
         ontology_files=None,
         ontology_graphs=None,
-        resolve_remote_ontologies=True
+        resolve_remote_ontologies=True,
+        semantics_by_default=-1
     ):
     ontology_files = list(ontology_files or [])
     ontology_graphs = list(ontology_graphs or [])
@@ -356,7 +357,8 @@ def evaluate_ODRL_from_files_merge_policies(
         merged_feature_map,
         reasoning=reasoning,
         ontology_files=ontology_files,
-        ontology_graphs=ontology_graphs
+        ontology_graphs=ontology_graphs,
+        semantics_by_default=semantics_by_default
     )
 
 def eval_count(value, constraint, OPS_MAP):
@@ -779,7 +781,8 @@ def evaluate_ODRL_graph_on_dataframe(
         reasoning=True,
         ontology_files=None,
         ontology_graphs=None,
-        resolve_remote_ontologies=True
+        resolve_remote_ontologies=True,
+        semantics_by_default=-1
     ):
     ontology_files = list(ontology_files or [])
     ontology_graphs = list(ontology_graphs or [])
@@ -813,7 +816,8 @@ def evaluate_ODRL_graph_on_dataframe(
         evaluation_state=evaluation_state,
         reasoning=reasoning,
         ontology_files=ontology_files,
-        ontology_graphs=ontology_graphs
+        ontology_graphs=ontology_graphs,
+        semantics_by_default=semantics_by_default
     )
 
 # This is the core monitoring evaluation function
@@ -826,7 +830,11 @@ def evaluate_ODRL_on_dataframe(
         reasoning=True,
         ontology_files=None,
         ontology_graphs=None,
-        precomputed_reasoning_expansion=None # a precomputed reasoning expansion
+        precomputed_reasoning_expansion=None, # a precomputed reasoning expansion
+        semantics_by_default = -1
+        # semantics_by_default possible values:
+        # 1 permitted-by-default, an event is permitted unless explicitly prohibited
+        # -1 prohibited-by-default: events that are not explicitly permitted are prohibited
     ):
     ontology_files = list(ontology_files or [])
     ontology_graphs = list(ontology_graphs or [])
@@ -886,9 +894,14 @@ def evaluate_ODRL_on_dataframe(
         # ----------------------------------------
         # 2) PERMISSION VIOLATION
         # ----------------------------------------
-        if not matched_permissions:
+
+        # if events are required to be explicitly permitted, or else are to be assumed to be prohibited, check
+        # that they match at least one permission. If not, there is a compliance violation
+        if semantics_by_default == -1 and not matched_permissions:
             evaluation_state["rows_violating_permissions"].append(idx)
             validity = 0
+        # if semantics_by_default is 1, we can skip this step, as events are permitted by default, unless their duties
+        # are not satisfied, which will be checked in the next step
 
         # ----------------------------------------
         # 3) DUTIES / CONSEQUENCES
@@ -982,7 +995,8 @@ def evaluate_ODRL_from_files(
         reasoning=True,
         ontology_files=None,
         ontology_graphs=None,
-        resolve_remote_ontologies=True
+        resolve_remote_ontologies=True,
+        semantics_by_default=-1
     ):
     ontology_files = list(ontology_files or [])
     ontology_graphs = list(ontology_graphs or [])
@@ -1006,7 +1020,16 @@ def evaluate_ODRL_from_files(
         ontology_graphs.append(graph)
         if resolve_remote_ontologies:
             ontology_graphs.extend(resolve_graphs_from_profiles(extract_profiles(graph)))
-    return evaluate_ODRL_on_dataframe(policies[0], df, FEATURE_TYPE_MAP, evaluation_state,reasoning=reasoning,ontology_files=ontology_files,ontology_graphs=ontology_graphs)
+    return evaluate_ODRL_on_dataframe(
+        policies[0],
+        df,
+        FEATURE_TYPE_MAP,
+        evaluation_state,
+        reasoning=reasoning,
+        ontology_files=ontology_files,
+        ontology_graphs=ontology_graphs,
+        semantics_by_default=semantics_by_default
+    )
 
 def evaluate_ODRL_from_strings(
     policy_text,
@@ -1015,7 +1038,8 @@ def evaluate_ODRL_from_strings(
     reasoning=True,
     ontology_files=None,
     ontology_graphs=None,
-    resolve_remote_ontologies=True
+    resolve_remote_ontologies=True,
+    semantics_by_default=-1
     ):
     ontology_files = list(ontology_files or [])
     ontology_graphs = list(ontology_graphs or [])
@@ -1060,7 +1084,8 @@ def evaluate_ODRL_from_strings(
         evaluation_state,
         reasoning=reasoning,
         ontology_files=ontology_files,
-        ontology_graphs=ontology_graphs
+        ontology_graphs=ontology_graphs,
+        semantics_by_default=semantics_by_default
     )
 
 # Core access request evaluation function. It takes a policy in the internal OVAL data model and a dictionary
@@ -1391,7 +1416,8 @@ def evaluate_ODRL_access_request_on_dataframe(
                 reasoning=reasoning,
                 ontology_graphs=ontology_graphs,
                 ontology_files=ontology_files,
-                precomputed_reasoning_expansion=reasoning_expansion
+                precomputed_reasoning_expansion=reasoning_expansion,
+                semantics_by_default=semantics_by_default
             )
             evaluation_state = result[0]
         else:
@@ -1412,7 +1438,8 @@ def evaluate_ODRL_access_request_on_dataframe(
         reasoning=reasoning,
         ontology_graphs=ontology_graphs,
         ontology_files=ontology_files,
-        precomputed_reasoning_expansion=reasoning_expansion
+        precomputed_reasoning_expansion=reasoning_expansion,
+        semantics_by_default=semantics_by_default
     )
 
     evaluation_state = result[0]
@@ -2022,7 +2049,8 @@ def evaluate_ODRL_from_files_streaming(
         reasoning=True,
         ontology_files=None,
         ontology_graphs=None,
-        resolve_remote_ontologies=True
+        resolve_remote_ontologies=True,
+        semantics_by_default=-1
     ):
     ontology_files = list(ontology_files or [])
     ontology_graphs = list(ontology_graphs or [])
@@ -2100,7 +2128,8 @@ def evaluate_ODRL_from_files_streaming(
             reasoning=reasoning,
             ontology_files=ontology_files,
             ontology_graphs=ontology_graphs,
-            resolve_remote_ontologies=False
+            resolve_remote_ontologies=False,
+            semantics_by_default=semantics_by_default
         )
 
         # Save updated state

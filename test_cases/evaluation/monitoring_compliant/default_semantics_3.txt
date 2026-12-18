@@ -1,0 +1,3 @@
+should be allowed as John is not printing the document it is prohibited to print, and permission-by-default semantics is in force
+default-semantics
+1 permission-by-default

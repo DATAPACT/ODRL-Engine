@@ -490,6 +490,28 @@ def run_folder_evaluation_tests():
 
         return "other"
 
+    def get_default_semantics(txt_path):
+        """
+        Read the third line of a text file and return its default semantics.
+        The third line must start with either 1 or -1.
+        If it doesn't -1 is returned by default
+        """
+        with open(txt_path, "r", encoding="utf-8") as f:
+            lines = f.readlines()
+
+        if len(lines) < 3:
+            return -1
+
+        third_line = lines[2].strip()
+
+        if third_line.startswith("-1"):
+            return -1
+        elif third_line.startswith("1"):
+            return 1
+        else:
+            return -1
+
+
     def get_first_line(txt_path):
         """Return first line if exists."""
         if not os.path.exists(txt_path):
@@ -540,12 +562,15 @@ def run_folder_evaluation_tests():
 
             category_stats[category]["total"] += 1
 
+            default_semantics = get_default_semantics(txt_path)
+
             try:
                 #result_list = ODRL_Evaluator.evaluate_ODRL_from_files_streaming(ttl_path, csv_path)
                 result_list = timed_evaluation(
                     ODRL_Evaluator.evaluate_ODRL_from_files_streaming,
                     ttl_path,
-                    csv_path
+                    csv_path,
+                    semantics_by_default=default_semantics
                 )
                 result = result_list[1] #all(r.get("decision") == "ALLOW" for r in result_list)
 

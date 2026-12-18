@@ -66,6 +66,11 @@ Tests placed here will be run automatically when `test.py` is run.
 In the X.txt file you can optionally add additional information about your test:
 * First line: you can add here a message describing the test, which will be printed if the test fails
 * Second line: you can add here a single keyword, to group similar types of tests together. The test output will show a breakdown for each keyword.
+* Third line: you can specify the permission by default semantics to use. Start the line with characters `-1` if you want to use the
+prohibited-by-default semantics (events in the State of the World must be explicitly permitted to be considered compliant)
+or start the line with character `1` if you want to use the
+permitted-by-default semantics (events in the State of the World are always permitted unless explicitly prohibited, or if lacking required duties).
+If this configuration is not provided the default value is `-1`
 
 ### How to Add Validation Tests
 

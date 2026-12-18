@@ -42,7 +42,8 @@ def evaluate_policy_on_sotw(request: EvaluateRequest):
     result = Evaluator.evaluate_ODRL_from_strings(
         request.policy,
         request.sotw,
-        request.evaluation_state
+        request.evaluation_state,
+        semantics_by_default=request.semantics_by_default
     )
 
     (
