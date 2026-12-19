@@ -1,4 +1,6 @@
 from io import StringIO
+
+from numpy.f2py.auxfuncs import throw_error
 from rdflib import Graph, URIRef
 
 import rdf_utils
@@ -324,6 +326,36 @@ def evaluate_ODRL_from_files_merge_policies(
         graph_rules.append(extract_rule_list_from_policy(graph))
         features.append(extract_features_list_from_policy(graph))
 
+
+    # ---------------------------------------------------------
+    # Validate conflict strategies across all policies
+    # ---------------------------------------------------------
+
+    missing_conflict = object()
+
+    conflict_strategies = [
+        policy.get("conflict", missing_conflict)
+        for policy_list in graph_rules
+        for policy in policy_list
+    ]
+
+    if conflict_strategies:
+        first_conflict = conflict_strategies[0]
+
+        if any(
+            conflict != first_conflict
+            for conflict in conflict_strategies[1:]
+        ):
+            raise ValueError(
+                "Cannot merge policies with different conflict strategies. "
+                "All policies must have the same conflict strategy, "
+                "including whether the conflict strategy is unspecified."
+            )
+
+        merged_conflict = first_conflict
+    else:
+        merged_conflict = missing_conflict
+
     # temporary merge code, TODO should be updated when a more stable merge function is created
     merged_permissions = []
     merged_prohibitions = []
@@ -339,7 +371,12 @@ def evaluate_ODRL_from_files_merge_policies(
         "policy_iri": merged_policy_iri,
         "permissions": merged_permissions,
         "prohibitions": merged_prohibitions,
-        "obligations": merged_obligations
+        "obligations": merged_obligations,
+        **(
+            {"conflict": merged_conflict}
+            if merged_conflict is not missing_conflict
+            else {}
+        )
     }]
     merged_feature_map = {}
 
@@ -843,6 +880,21 @@ def evaluate_ODRL_on_dataframe(
     if reasoning_expansion is None and reasoning:
         reasoning_expansion = parse_ontology(policy, ontology_files,ontology_graphs)
 
+    # conflict =  1  -> permissions override prohibitions
+    # conflict = -1  -> prohibitions override permissions
+    # conflict =  0  -> conflicts invalidate the policy
+
+    policy_for_conflict = (
+        policy[0]
+        if isinstance(policy, list)
+        else policy
+    )
+
+    conflict = policy_for_conflict.get(
+        "conflict",
+        0
+    )
+
     if isinstance(policy, list):
         policy = policy[0]
 
@@ -857,6 +909,10 @@ def evaluate_ODRL_on_dataframe(
         evaluation_state = initialise_evaluation_state(policy)
 
     validity = 1
+    policy_consistent = True
+    inconsistency_generating_permissions = []
+    inconsistency_generating_prohibitions = []
+    inconsistency_generating_rows = []
 
     for idx, row in df.iterrows():
 
@@ -891,6 +947,16 @@ def evaluate_ODRL_on_dataframe(
         for o in evaluation_state["obligations"]:
             check_match(row, o, OPS_MAP, FEATURE_TYPE_MAP,reasoning_expansion=reasoning_expansion)
 
+        # Check default semantics
+
+        if conflict == 0 and matched_permissions and matched_prohibitions:
+            # this policy should be considered inconsistent
+            policy_consistent = False
+            inconsistency_generating_rows.append(row)
+            inconsistency_generating_permissions.append(matched_permissions)
+            inconsistency_generating_prohibitions.append(matched_prohibitions)
+
+
         # ----------------------------------------
         # 2) PERMISSION VIOLATION
         # ----------------------------------------
@@ -922,16 +988,23 @@ def evaluate_ODRL_on_dataframe(
         # ----------------------------------------
         # 4) PROHIBITIONS + REMEDIES
         # ----------------------------------------
-        for f in matched_prohibitions:
 
-            remedies = f.get("remedies", [])
+        # check prohibitions if prohibition-by-default semantics is used
+        # or if permission-by-default semantics is used, but no permissions matched
+        # otherwise, we are in the case permission-by-default semantics is used, and at least one permission matched
+        # in which case that permission takes precedence over these prohibitions, which should be ignored
 
-            if not remedies:
-                evaluation_state["rows_violating_prohibitions"].append(idx)
-                validity = 0
-            else:
-                for r in remedies:
-                    r["required"] = 1
+        if conflict == -1 or not matched_permissions:
+            for f in matched_prohibitions:
+
+                remedies = f.get("remedies", [])
+
+                if not remedies:
+                    evaluation_state["rows_violating_prohibitions"].append(idx)
+                    validity = 0
+                else:
+                    for r in remedies:
+                        r["required"] = 1
 
     # ----------------------------------------
     # 5) POST PROCESSING
@@ -976,16 +1049,31 @@ def evaluate_ODRL_on_dataframe(
                 unfulfilled_remedies.append(r)
                 temporary_validity = 0
 
-    return (
-        evaluation_state,
-        temporary_validity,
-        evaluation_state["rows_violating_permissions"],
-        evaluation_state["rows_violating_prohibitions"],
-        obligations_not_satisfied,
-        unfulfilled_duties,
-        unfulfilled_consequences,
-        unfulfilled_remedies
-    )
+    if policy_consistent:
+        return (
+            evaluation_state,
+            temporary_validity,
+            evaluation_state["rows_violating_permissions"],
+            evaluation_state["rows_violating_prohibitions"],
+            obligations_not_satisfied,
+            unfulfilled_duties,
+            unfulfilled_consequences,
+            unfulfilled_remedies
+        )
+    else:
+        return (
+            None,
+            None,
+            evaluation_state["rows_violating_permissions"],
+            evaluation_state["rows_violating_prohibitions"],
+            obligations_not_satisfied,
+            unfulfilled_duties,
+            unfulfilled_consequences,
+            unfulfilled_remedies,
+            inconsistency_generating_rows,
+            inconsistency_generating_permissions,
+            inconsistency_generating_prohibitions
+        )
 
 def evaluate_ODRL_from_files(
         policy_file,
@@ -1379,6 +1467,12 @@ def evaluate_ODRL_access_request_on_dataframe(
 
         return candidate_results
 
+    permissions_matched = []
+    prohibitions_matched = []
+
+    accept_decision = None
+    inconsistent_policy = False
+
     # ---------------------------------------------------------
     # 0.1) REASONING EXPANSION
     # ---------------------------------------------------------
@@ -1420,6 +1514,20 @@ def evaluate_ODRL_access_request_on_dataframe(
                 semantics_by_default=semantics_by_default
             )
             evaluation_state = result[0]
+            if evaluation_state is None:
+                return {
+                    "permissions_matched": permissions_matched,
+                    "prohibitions_matched": prohibitions_matched,
+                    "accept_decision": accept_decision,
+                    "accept_explanation": [
+                        "A rule conflict was detected in the state of the world you provided, as an event in the state of the world object provided matched both a permission "
+                        "and a prohibition. Since the conflict strategy of your policy is to "
+                        "invalidate policies with conflicts, your request cannot be processed "
+                        "as the policy is invalid. Either set a different conflict strategy "
+                        "to the policy, or resolve the conflict between rules before "
+                        "re-evaluating."
+                    ]
+                }
         else:
             evaluation_state = initialise_evaluation_state(policy)
 
@@ -1444,6 +1552,20 @@ def evaluate_ODRL_access_request_on_dataframe(
 
     evaluation_state = result[0]
 
+    if evaluation_state is None:
+        return {
+            "permissions_matched": permissions_matched,
+            "prohibitions_matched": prohibitions_matched,
+            "accept_decision": accept_decision,
+            "accept_explanation": [
+                "A rule conflict was detected because your request matched both a permission "
+                "and a prohibition. Since the conflict strategy of your policy is to "
+                "invalidate policies with conflicts, your request cannot be processed "
+                "as the policy is invalid. Either set a different conflict strategy "
+                "to the policy, or resolve the conflict between rules before "
+                "re-evaluating."
+            ]
+        }
     # ---------------------------------------------------------
     # 3) Convert access request into a pandas Series
     # ---------------------------------------------------------
@@ -1456,8 +1578,7 @@ def evaluate_ODRL_access_request_on_dataframe(
 
     access_request_row = pd.Series(access_request)
 
-    permissions_matched = []
-    prohibitions_matched = []
+
 
     # =========================================================
     # 4) Evaluate all permissions
@@ -1576,9 +1697,6 @@ def evaluate_ODRL_access_request_on_dataframe(
     # ---------------------------------------------------------
     # 6) Process conflicts and compute access decision
     # ---------------------------------------------------------
-
-    accept_decision = None
-    inconsistent_policy = False
 
     # ---------------------------------------------------------
     # 6.1) Determine full matches
@@ -2135,6 +2253,10 @@ def evaluate_ODRL_from_files_streaming(
         # Save updated state
         evaluation_state = result[0]
 
+        # if the policy is inconsistent there will be no evaluation state, and thus the streaming process cannot continue
+        if evaluation_state is None:
+            return result
+
         with open(state_file, "w") as f:
             json.dump(evaluation_state, f, default=str, indent=2)
 
@@ -2154,3 +2276,45 @@ def evaluate_ODRL_from_files_streaming(
 #access_request_result = evaluate_ODRL_access_request_from_string(
 #)
 #print(access_request_result)
+
+
+a = evaluate_ODRL_from_strings("""
+@prefix odrl: <http://www.w3.org/ns/odrl/2/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<http://example.com/policy:6161>
+  a odrl:Set ;
+  odrl:prohibition [
+    odrl:action [
+      rdf:value odrl:print ;
+      odrl:refinement [
+        odrl:leftOperand odrl:resolution ;
+        odrl:operator odrl:lteq ;
+        odrl:rightOperand 1200 ;
+        odrl:unit <http://dbpedia.org/resource/Dots_per_inch>
+      ]
+    ] ;
+    odrl:assignee <http://example.com/org:John> ;
+    odrl:target <http://example.com/document:1234> ;
+  ] ;
+  odrl:permission [
+    odrl:action [
+      rdf:value odrl:print ;
+      odrl:refinement [
+        odrl:leftOperand odrl:resolution ;
+        odrl:operator odrl:lteq ;
+        odrl:rightOperand 1200 ;
+        odrl:unit <http://dbpedia.org/resource/Dots_per_inch>
+      ]
+    ] ;
+    odrl:assignee <http://example.com/org:John> ;
+    odrl:target <http://example.com/document:1234> ;
+  ] ;
+  odrl:profile <http://example.com/odrl:profile:10> .
+""",
+                           """http://www.w3.org/ns/odrl/2/dateTime,http://www.w3.org/ns/odrl/2/Party,http://www.w3.org/ns/odrl/2/Action,http://www.w3.org/ns/odrl/2/Asset,http://www.example.com/age,http://www.w3.org/ns/odrl/2/Action http://www.w3.org/ns/odrl/2/resolution,http://www.w3.org/ns/odrl/2/Party http://www.w3.org/ns/odrl/2/adminLevel
+2026-01-11T11:33:10.665638,http://example.com/org:John,http://www.w3.org/ns/odrl/2/print,http://example.com/document:1234,0,1190,
+2026-01-11T11:13:10.665638,http://example.com/org:John,http://www.w3.org/ns/odrl/2/print,http://example.com/document:1234,,1142,12""")
+
+print(len(a))

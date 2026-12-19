@@ -297,6 +297,10 @@ def run_folder_validation_tests():
             "test_cases/evaluation/monitoring_non_compliant",
             True,
         ),
+        "monitoring_inconsistent": (
+            "test_cases/evaluation/monitoring_inconsistent",
+            True,
+        ),
         "access_control": (
             "test_cases/evaluation/access_control",
             True,
@@ -461,7 +465,8 @@ def run_folder_evaluation_tests():
 
     base_dirs = {
         "valid": "test_cases/evaluation/monitoring_compliant",
-        "invalid": "test_cases/evaluation/monitoring_non_compliant"
+        "invalid": "test_cases/evaluation/monitoring_non_compliant",
+        "inconsistent": "test_cases/evaluation/monitoring_inconsistent",
     }
 
     # Category statistics
@@ -583,9 +588,13 @@ def run_folder_evaluation_tests():
 
                 continue
 
-            expected_valid = (expected_type == "valid")
+            expected_valid = None
+            if expected_type is not None:
+                expected_valid = (expected_type == "valid")
 
             test_ok = (
+                (result is None and expected_valid is None)
+                or
                 (result and expected_valid)
                 or
                 ((not result) and (not expected_valid))
@@ -600,11 +609,13 @@ def run_folder_evaluation_tests():
 
                 tests_failed += 1
 
-                expectation_str = (
-                    "valid"
-                    if expected_valid
-                    else "invalid"
-                )
+                expectation_str = "inconsistent"
+                if expected_valid is not None:
+                    expectation_str = (
+                        "valid"
+                        if expected_valid
+                        else "invalid"
+                    )
 
                 print(
                     f"Evaluation test of {base} failed "

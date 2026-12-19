@@ -1,0 +1,2 @@
+is inconsistent because the events are both allowed and prohibited, while no conflict resolution strategy is set.
+conflict-inconsistent

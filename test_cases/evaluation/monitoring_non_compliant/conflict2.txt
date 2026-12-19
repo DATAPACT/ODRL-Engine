@@ -1,0 +1,2 @@
+should be non-compliant as the events are both permitted and prohibited, but the conflict resolution strategy favours prohibitions
+conflict

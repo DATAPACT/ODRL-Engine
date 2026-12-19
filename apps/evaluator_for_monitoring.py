@@ -399,40 +399,69 @@ if evaluate_button:
             unfulfilled_duties,
             unfulfilled_consequences,
             unfulfilled_remedies,
-        ) = payload
+        ) = payload[:8]
+
+        # Additional information returned when the policy is inconsistent
+        if is_valid is None:
+            inconsistency_generating_rows = payload[8]
+            inconsistency_generating_permissions = payload[9]
+            inconsistency_generating_prohibitions = payload[10]
+        else:
+            inconsistency_generating_rows = None
+            inconsistency_generating_permissions = None
+            inconsistency_generating_prohibitions = None
 
         st.divider()
 
-        if is_valid:
+        if is_valid is None:
+            st.warning(
+                "⚠️ Inconsistent policy. A permission-prohibition conflict was detected "
+                "but the policy does not define a conflict resolution strategy"
+            )
+        elif is_valid:
             st.success("✅ YES — State of the World is VALID (Compliant with the Policy)")
         else:
             st.error("❌ NO — State of the World is NOT VALID (Non-compliant with the Policy)")
 
         st.subheader("Evaluation Summary")
 
-        if rows_violating_permissions:
-            st.subheader("Rows violating permissions")
-            st.write(rows_violating_permissions)
+        if is_valid is None:
 
-        if rows_violating_prohibitions:
-            st.subheader("Rows violating prohibitions")
-            st.write(rows_violating_prohibitions)
+            if inconsistency_generating_rows:
+                st.subheader("Rows generating permission-prohibition conflicts")
+                st.write(inconsistency_generating_rows)
 
-        if obligations_not_satisfied:
-            st.subheader("Unsatisfied obligations")
-            st.json(obligations_not_satisfied)
+            if inconsistency_generating_permissions:
+                st.subheader("Inconsistency-generating permissions")
+                st.json(inconsistency_generating_permissions)
 
-        if unfulfilled_duties:
-            st.subheader("Unfulfilled duties")
-            st.json(unfulfilled_duties)
+            if inconsistency_generating_prohibitions:
+                st.subheader("Inconsistency-generating prohibitions")
+                st.json(inconsistency_generating_prohibitions)
+        else :
+            if rows_violating_permissions:
+                st.subheader("Rows violating permissions")
+                st.write(rows_violating_permissions)
 
-        if unfulfilled_consequences:
-            st.subheader("Unfulfilled consequences")
-            st.json(unfulfilled_consequences)
+            if rows_violating_prohibitions:
+                st.subheader("Rows violating prohibitions")
+                st.write(rows_violating_prohibitions)
 
-        if unfulfilled_remedies:
-            st.subheader("Unfulfilled remedies")
-            st.json(unfulfilled_remedies)
+            if obligations_not_satisfied:
+                st.subheader("Unsatisfied obligations")
+                st.json(obligations_not_satisfied)
+
+            if unfulfilled_duties:
+                st.subheader("Unfulfilled duties")
+                st.json(unfulfilled_duties)
+
+            if unfulfilled_consequences:
+                st.subheader("Unfulfilled consequences")
+                st.json(unfulfilled_consequences)
+
+            if unfulfilled_remedies:
+                st.subheader("Unfulfilled remedies")
+                st.json(unfulfilled_remedies)
 
     except Exception as e:
 
